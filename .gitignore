@@ -1,0 +1,5 @@
+*.o
+.env
+/build/
+SyharikDP/SyharikDP.exe
+SyharikDP/*.tmp

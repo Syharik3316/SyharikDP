@@ -1,0 +1,55 @@
+#pragma once
+
+namespace labels {
+	constexpr auto title = L"SyharikDP";
+	constexpr auto subtitle = L"Сетевая диагностика";
+	constexpr auto about = L"О программе";
+	constexpr auto details = L"SyharikDP 2.1  /  Syharik3316\n\nПроверяйте только свои устройства или узлы с разрешения владельца.\n\nEnter - начать проверку\nEsc - остановить\nCtrl+S - сохранить отчёт\n\nНазвание службы указано по номеру порта. Оценка ОС по TTL приблизительна. Отсутствие ответа не доказывает, что порт закрыт.\n\nПароль вводится в клиенте подключения.";
+	constexpr auto host = L"Адрес узла";
+	constexpr auto hint = L"IPv4 или доменное имя";
+	constexpr auto start = L"Проверить";
+	constexpr auto stop = L"Остановить";
+	constexpr auto ready = L"Ожидание";
+	constexpr auto working = L"Проверка";
+	constexpr auto stopping = L"Остановка";
+	constexpr auto cancelled = L"Остановлено";
+	constexpr auto done = L"Готово";
+	constexpr auto failed = L"Ошибка";
+	constexpr auto invalid = L"Введите IPv4 или домен без протокола, пути и номера порта.";
+	constexpr auto unresolved = L"Не удалось определить IPv4. Проверьте адрес и настройки DNS.";
+	constexpr auto failure = L"Не удалось выполнить проверку.";
+	constexpr auto report = L"Результаты";
+	constexpr auto empty = L"Введите адрес узла и нажмите «Проверить»";
+	constexpr auto wait = L"Определяем адрес и ожидаем ответ...";
+	constexpr auto checked = L"Проверено ";
+	constexpr auto opened = L"Открыто ";
+	constexpr auto os = L"Предполагаемая ОС: ";
+	constexpr auto unknown = L"не определена";
+	constexpr auto port = L"Порт";
+	constexpr auto service = L"Служба";
+	constexpr auto status = L"Состояние TCP";
+	constexpr auto open = L"Открыт";
+	constexpr auto missing = L"Нет подтверждения";
+	constexpr auto save = L"Сохранить";
+	constexpr auto copy = L"Копировать";
+	constexpr auto copied = L"Отчёт скопирован";
+	constexpr auto saved = L"Отчёт сохранён";
+	constexpr auto saveError = L"Не удалось сохранить отчёт. Проверьте путь и права на запись.";
+	constexpr auto copyError = L"Не удалось скопировать отчёт.";
+	constexpr auto fileFilter = L"Текстовый отчёт (*.txt)\0*.txt\0";
+	constexpr auto connection = L"Подключение";
+	constexpr auto noClient = L"Нет доступных служб";
+	constexpr auto connect = L"Подключиться";
+	constexpr auto launchError = L"Клиент не запущен. Проверьте установку приложения и доступ к нему.";
+	constexpr auto startupError = L"Не удалось запустить SyharikDP.";
+	constexpr auto local = L"Локальная ОС: ";
+	constexpr auto password = L"Пароль вводится в клиенте";
+	constexpr auto stale = L"Адрес изменён. Повторите проверку для подключения.";
+	constexpr auto noUser = L"Имя не требуется";
+	constexpr auto username = L"Имя пользователя";
+	constexpr auto badUser = L"Проверьте имя пользователя. Допустимы буквы, цифры, точка, дефис и подчёркивание.";
+	constexpr auto windows = L"Windows";
+	constexpr auto unixLike = L"Linux / Unix / RouterOS";
+	constexpr auto router = L"Cisco";
+	constexpr auto server = L"Windows Server (WinRM)";
+}
