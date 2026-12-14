@@ -39,10 +39,10 @@ void run_Check(Worker& worker, Session session) {
 				worker.publish(session);
 				for (const auto& service : services) {
 					if (worker.cancelled) break;
-					bool open = scan_Port(numeric, service.port);
+					auto outcome = scan_Port(numeric, service.port);
 					if (worker.cancelled) break;
-					session.results.push_back({service, open});
-					if (open && service.port == 5985 && session.system == labels::windows) session.system = labels::server;
+					session.results.push_back({service, outcome});
+					if (outcome == Outcome::accepted && service.port == 5985 && session.system == labels::windows) session.system = labels::server;
 					worker.publish(session);
 				}
 			}
@@ -50,6 +50,7 @@ void run_Check(Worker& worker, Session session) {
 	} catch (...) {
 		session.error = labels::failure;
 	}
+	if (session.uncertain() && session.system == labels::server) session.system = labels::windows;
 	session.phase = worker.cancelled ? Phase::stopped : (session.error.empty() ? Phase::complete : Phase::error);
 	worker.publish(session);
 }

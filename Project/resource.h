@@ -9,3 +9,8 @@
 #define IDC_INFO_BUTTON 111
 #define IDC_SAVE 112
 #define IDC_COPY 113
+#define IDM_SYSTEM 201
+#define IDM_LIGHT 202
+#define IDM_DARK 203
+#define IDM_COMPACT 204
+#define IDM_EXIT 205

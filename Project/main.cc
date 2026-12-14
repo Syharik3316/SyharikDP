@@ -30,6 +30,9 @@ void update_Controls() {
 	ShowWindow(app.username,showUser ? SW_SHOWNA : SW_HIDE);
 	EnableWindow(app.username,showUser);
 	EnableWindow(app.connect,enabled);
+	HMENU file = GetSubMenu(GetMenu(app.window),0);
+	for (int command : {IDC_SAVE,IDC_COPY})
+		EnableMenuItem(file,command,MF_BYCOMMAND|(available ? MF_ENABLED : MF_GRAYED));
 	EnableWindow(app.save,available);
 	EnableWindow(app.copy,available);
 	EnableWindow(app.scan,!app.busy() || !app.worker.cancelled);
@@ -41,9 +44,9 @@ void update_Controls() {
 
 void refresh_Clients() {
 	SendMessageW(app.clients,CB_RESETCONTENT,0,0);
-	if (app.session.phase == Phase::complete) {
+	if (app.session.phase == Phase::complete && !app.session.uncertain()) {
 		for (const auto& row : app.session.results) {
-			if (!row.open || row.service.client == Client::none) continue;
+			if (!row.accepted() || row.service.client == Client::none) continue;
 			wstring caption = row.service.name + wstring(L"  /  ") + std::to_wstring(row.service.port);
 			auto index = SendMessageW(app.clients,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(caption.c_str()));
 			if (index >= 0) SendMessageW(app.clients,CB_SETITEMDATA,index,static_cast<LPARAM>(row.service.client));
@@ -75,8 +78,7 @@ void toggle_Check() {
 	app.session.phase = Phase::running;
 	app.worker.cancelled = false;
 	app.worker.publish(app.session);
-	SendMessageW(app.list,LB_RESETCONTENT,0,0);
-	ShowWindow(app.list,SW_HIDE);
+	app.refresh_Rows();
 	refresh_Clients();
 	debug_Event(L"Начало проверки\n");
 	if (SetTimer(app.window,1,80,nullptr)) {
@@ -97,13 +99,7 @@ void receive_Results() {
 	auto previous = app.session.results.size();
 	app.session = app.worker.read();
 	if (app.busy() && app.session.results.size()==previous) return;
-	for (size_t index=previous; index<app.session.results.size(); ++index) {
-		const auto& row = app.session.results[index];
-		wstring caption = std::to_wstring(row.service.port) + L" " + row.service.name + L" "
-			+ (row.open ? labels::open : labels::missing);
-		SendMessageW(app.list,LB_ADDSTRING,0,reinterpret_cast<LPARAM>(caption.c_str()));
-	}
-	if (!app.session.results.empty()) ShowWindow(app.list,SW_SHOWNA);
+	app.refresh_Rows();
 	if (!app.busy()) {
 		KillTimer(app.window,1);
 		if (app.worker.thread.joinable()) app.worker.thread.join();
@@ -119,7 +115,18 @@ void receive_Results() {
 }
 
 void handle_Action(int id,int event) {
-	if (!app.about || app.closing) return;
+	if (!app.connect || app.closing) return;
+	if (id>=IDM_SYSTEM && id<=IDM_COMPACT) {
+		if (id==IDM_COMPACT) app.preferences.compact = !app.preferences.compact;
+		else app.preferences.mode = id;
+		if (!app.preferences.save()) app.notice = labels::settingsError;
+		app.apply_Theme();
+		return;
+	}
+	if (id==IDM_EXIT) {
+		PostMessageW(app.window,WM_CLOSE,0,0);
+		return;
+	}
 	if (id==IDC_HOST_INPUT && event==EN_CHANGE) {
 		app.notice.clear();
 		update_Controls();
@@ -148,17 +155,30 @@ LRESULT CALLBACK handle_Window(HWND window,UINT message,WPARAM key,LPARAM data) 
 		case WM_CREATE:
 			app.window = window;
 			if (!app.create()) return -1;
-			ShowWindow(app.list,SW_HIDE);
+
 			refresh_Clients();
 			return 0;
 		case WM_GETMINMAXINFO: {
 			auto bounds = reinterpret_cast<MINMAXINFO*>(data);
-			bounds->ptMinTrackSize = {app.scale(700),app.scale(620)};
+			bounds->ptMinTrackSize = {app.scale(700),app.scale(460)};
 			return 0;
 		}
 		case WM_SIZE:
-			if (key!=SIZE_MINIMIZED && app.about) app.layout(LOWORD(data),HIWORD(data));
+			if (key!=SIZE_MINIMIZED && app.connect) app.layout(LOWORD(data),HIWORD(data));
 			return 0;
+		case WM_SETTINGCHANGE:
+		case WM_THEMECHANGED:
+			if (app.connect) app.apply_Theme();
+			break;
+		case WM_CTLCOLOREDIT:
+		case WM_CTLCOLORSTATIC:
+		case WM_CTLCOLORLISTBOX: {
+			auto canvas = reinterpret_cast<HDC>(key);
+			SetBkColor(canvas,app.colors.surface);
+			SetTextColor(canvas,app.colors.ink);
+			SetDCBrushColor(canvas,app.colors.surface);
+			return reinterpret_cast<LRESULT>(GetStockObject(DC_BRUSH));
+		}
 		case WM_ERASEBKGND: return 1;
 		case WM_PAINT: {
 			PAINTSTRUCT paint{};
@@ -177,10 +197,12 @@ LRESULT CALLBACK handle_Window(HWND window,UINT message,WPARAM key,LPARAM data) 
 			return 0;
 		}
 		case WM_DRAWITEM:
-			app.draw(*reinterpret_cast<DRAWITEMSTRUCT*>(data));
+			if (key==0) app.draw_Menu(*reinterpret_cast<DRAWITEMSTRUCT*>(data));
+			else app.draw(*reinterpret_cast<DRAWITEMSTRUCT*>(data));
 			return TRUE;
 		case WM_MEASUREITEM:
-			reinterpret_cast<MEASUREITEMSTRUCT*>(data)->itemHeight = app.scale(34);
+			if (key==0) app.measure_Menu(*reinterpret_cast<MEASUREITEMSTRUCT*>(data));
+			else reinterpret_cast<MEASUREITEMSTRUCT*>(data)->itemHeight = app.scale(26);
 			return TRUE;
 		case WM_COMMAND:
 			handle_Action(LOWORD(key),HIWORD(key));
@@ -249,12 +271,20 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR,int show) {
 					continue;
 				}
 				if (message.wParam==VK_RETURN && (message.hwnd==app.scan || message.hwnd==app.copy ||
-					message.hwnd==app.save || message.hwnd==app.connect || message.hwnd==app.about)) {
+					message.hwnd==app.save || message.hwnd==app.connect)) {
 					SendMessageW(message.hwnd,BM_CLICK,0,0);
 					continue;
 				}
 				if (message.wParam==VK_ESCAPE && app.busy()) {
 					toggle_Check();
+					continue;
+				}
+				if (message.wParam==VK_F1) {
+					handle_Action(IDC_INFO_BUTTON,0);
+					continue;
+				}
+				if (message.wParam=='C' && (GetKeyState(VK_CONTROL)&0x8000) && (GetKeyState(VK_SHIFT)&0x8000)) {
+					handle_Action(IDC_COPY,0);
 					continue;
 				}
 				if (message.wParam=='S' && (GetKeyState(VK_CONTROL)&0x8000)) {

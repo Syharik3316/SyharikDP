@@ -6,7 +6,7 @@
 void test_Input() {
 	assert(trim_Input(L" \t host.example \r\n")==L"host.example");
 	assert(trim_Input(L" \t").empty());
-	for (auto value : {L"127.0.0.1",L"host-1.example",L"localhost"}) assert(valid_Host(value));
+	for (auto value : {L"127.0.0.1",L"host-1.example",L"localhost",L"91.204.74.19",L"syharik.ru"}) assert(valid_Host(value));
 	for (auto value : {L"",L"example..org",L"256.0.0.1",L"host:80",L"http://host",L"-a",L"a-",L"host name",L"host&other"})
 		assert(!valid_Host(value));
 	assert(!valid_Host(wstring(64,L'a')+L".org"));
@@ -66,14 +66,64 @@ void test_Window(const Session& session) {
 		refresh_Clients();
 		assert(SendMessageW(app.clients,CB_GETCOUNT,0,0)==1);
 	}
+	app.session.results.clear();
+	for (auto service : services) app.session.results.push_back({service,Outcome::accepted});
+	refresh_Clients();
+	app.refresh_Rows();
+	assert(app.session.uncertain() && !IsWindowEnabled(app.connect));
+	assert(app.session.get_Report().find(labels::warning)!=wstring::npos);
+	assert(app.session.get_Report().find(L"\tОткрыт\t")==wstring::npos);
+	assert(SendMessageW(app.list,LB_GETCOUNT,0,0)==15);
+	assert(GetMenuItemCount(GetMenu(window))==3);
+	for (int mode : {IDM_LIGHT,IDM_DARK,IDM_SYSTEM}) {
+		app.preferences.mode = mode;
+		app.apply_Theme();
+		SendMessageW(window,WM_SETTINGCHANGE,0,0);
+		assert(app.colors.surface == (app.preferences.dark() ? night.surface : day.surface));
+		auto themes = GetSubMenu(GetSubMenu(GetMenu(window),1),0);
+		assert(GetMenuState(themes,mode,MF_BYCOMMAND) & MF_CHECKED);
+	}
 	DestroyWindow(window);
 	app.release();
+}
+
+// Сокеты принадлежат тесту. Второй порт занят, но не принимает соединений.
+void test_Loopback() {
+	for (bool listening : {true,false}) {
+		SOCKET endpoint = socket(AF_INET,SOCK_STREAM,0);
+		assert(endpoint != INVALID_SOCKET);
+		sockaddr_in local{};
+		local.sin_family = AF_INET;
+		local.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+		assert(bind(endpoint,reinterpret_cast<sockaddr*>(&local),sizeof(local)) == 0);
+		int size = sizeof(local);
+		assert(getsockname(endpoint,reinterpret_cast<sockaddr*>(&local),&size) == 0);
+		if (listening) assert(listen(endpoint,1) == 0);
+		auto result = scan_Port("127.0.0.1",ntohs(local.sin_port));
+		assert(closesocket(endpoint) == 0);
+		std::cout << "listening=" << listening << " accepted=" << (result==Outcome::accepted) << std::endl;
+		if (listening) assert(result==Outcome::accepted);
+		else assert(result==Outcome::refused || result==Outcome::timeout);
+	}
 }
 
 int main() {
 	WSADATA network{};
 	assert(WSAStartup(MAKEWORD(2,2),&network)==0);
 	test_Input();
+	test_Loopback();
+	Preferences settings;
+	assert(settings.uses_Dark(true) && !settings.uses_Dark(false));
+	settings.mode = IDM_LIGHT;
+	assert(!settings.uses_Dark(true));
+	settings.mode = IDM_DARK;
+	settings.compact = true;
+	Preferences saved;
+	saved.decode(settings.encode());
+	assert(saved.compact && saved.uses_Dark(false));
+	assert(classify_Error(WSAECONNREFUSED)==Outcome::refused);
+	assert(classify_Error(WSAETIMEDOUT)==Outcome::timeout);
+	assert(classify_Error(WSAENETUNREACH)==Outcome::failure);
 	{
 		std::ofstream settings(directory / "debug-test.env",std::ios::binary);
 		settings << "\xEF\xBB\xBF" "DEBUG=1\r\n";
@@ -85,7 +135,7 @@ int main() {
 	session.host = L"test.example";
 	session.address = L"127.0.0.1";
 	session.phase = Phase::complete;
-	session.results = {{services[0],false},{services[1],true}};
+	session.results = {{services[0],Outcome::timeout},{services[1],Outcome::accepted}};
 	test_Report(session);
 	test_Window(session);
 	WSACleanup();
