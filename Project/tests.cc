@@ -71,7 +71,7 @@ void test_Window(const Session& session) {
 	refresh_Clients();
 	app.refresh_Rows();
 	assert(app.session.uncertain() && !IsWindowEnabled(app.connect));
-	assert(app.session.get_Report().find(labels::warning)!=wstring::npos);
+	assert(app.session.get_Report().find(labels::explanation)!=wstring::npos);
 	assert(app.session.get_Report().find(L"\tОткрыт\t")==wstring::npos);
 	assert(SendMessageW(app.list,LB_GETCOUNT,0,0)==15);
 	assert(GetMenuItemCount(GetMenu(window))==3);
@@ -111,6 +111,31 @@ int main() {
 	WSADATA network{};
 	assert(WSAStartup(MAKEWORD(2,2),&network)==0);
 	test_Input();
+	LocalPorts filter;
+	assert(parse_Filter(L"22,80,100-150,110,65535",filter));
+	assert(filter.count()==54 && filter[22] && filter[150] && !filter[151]);
+	assert(parse_Filter(L"1-25565",filter) && filter.count()==25565);
+	for (auto bad : {L"",L"0",L"65536",L"1-",L"80,",L"4-1",L"1--2",L"1.0"})
+		assert(!parse_Filter(bad,filter));
+	Session single;
+	single.singlePort = 25565;
+	assert(single.total()==1 && single.service_At(0).port==25565);
+	single.results.push_back({single.service_At(0),Outcome::accepted});
+	assert(!single.uncertain() && single.count_Open()==1);
+	assert(single.get_Report().find(labels::singleInfo)!=wstring::npos);
+	DirectRequest request{L"localhost",0,false};
+	HWND dialog = CreateDialogParamW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(IDD_DIRECT),nullptr,
+		direct_Dialog,reinterpret_cast<LPARAM>(&request));
+	assert(dialog && current_Service(dialog).client==Client::ssh);
+	assert(GetDlgItemInt(dialog,IDC_PORT,nullptr,FALSE)==22);
+	assert(read_Text(GetDlgItem(dialog,IDC_HOST_INPUT))==L"localhost");
+	SetDlgItemTextW(dialog,IDC_PORT,L"65536");
+	SendMessageW(dialog,WM_COMMAND,IDC_SINGLE,0);
+	assert(read_Text(GetDlgItem(dialog,IDC_HELP_TEXT))==labels::invalidPort);
+	DestroyWindow(dialog);
+	HWND local = CreateDialogW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(IDD_LOCAL),nullptr,local_Dialog);
+	assert(local && read_Text(GetDlgItem(local,IDC_OUTPUT)).find(labels::localSummary)==0);
+	DestroyWindow(local);
 	test_Loopback();
 	Preferences settings;
 	assert(settings.uses_Dark(true) && !settings.uses_Dark(false));

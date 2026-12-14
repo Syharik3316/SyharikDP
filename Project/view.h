@@ -4,7 +4,7 @@
 #include "preferences.h"
 
 struct Interface {
-	HWND window{}, host{}, scan{}, list{}, clients{}, username{}, connect{}, save{}, copy{};
+	HWND window{}, host{}, scan{}, list{}, clients{}, username{}, connect{}, direct{}, save{}, copy{};
 	HFONT normal{}, bold{},  small{};
 	int dpi = 96, width = 0, height = 0;
 	wstring local = get_LocalSystem(), notice;
@@ -65,8 +65,8 @@ struct Interface {
 		auto first = SendMessageW(list,LB_GETTOPINDEX,0,0);
 		SendMessageW(list,WM_SETREDRAW,FALSE,0);
 		SendMessageW(list,LB_RESETCONTENT,0,0);
-		for (size_t index=0; index<std::size(services); ++index) {
-			auto caption = std::to_wstring(services[index].port)+L" "+services[index].name+L" ";
+		for (size_t index=0; index<session.total(); ++index) {
+			auto caption = std::to_wstring(session.service_At(index).port)+L" "+session.service_At(index).name+L" ";
 			caption += index < session.results.size() ? session.results[index].status(session.uncertain()) :
 				(busy() && index==session.results.size() ? labels::checking : labels::pending);
 			SendMessageW(list,LB_ADDSTRING,0,reinterpret_cast<LPARAM>(caption.c_str()));
@@ -105,6 +105,7 @@ struct Interface {
 		scan = control(L"BUTTON",labels::start,IDC_SCAN_BUTTON,BS_OWNERDRAW);
 		list = control(L"LISTBOX",L"",IDC_RESULT_LISTBOX,LBS_OWNERDRAWFIXED|LBS_HASSTRINGS|LBS_NOINTEGRALHEIGHT|WS_VSCROLL);
 
+		direct = control(L"BUTTON",labels::direct,IDM_DIRECT,BS_OWNERDRAW);
 		copy = control(L"BUTTON",labels::copy,IDC_COPY,BS_OWNERDRAW);
 		save = control(L"BUTTON",labels::save,IDC_SAVE,BS_OWNERDRAW);
 		clients = control(L"COMBOBOX",L"",IDC_CONNECT_LISTBOX,CBS_DROPDOWNLIST|CBS_OWNERDRAWFIXED|CBS_HASSTRINGS|WS_VSCROLL);
@@ -115,7 +116,7 @@ struct Interface {
 		connect = control(L"BUTTON",labels::connect,IDC_CONNECT_BUTTON,BS_OWNERDRAW);
 		apply_Theme();
 		refresh_Rows();
-		return host && scan && list && clients && username && connect && save && copy;
+		return host && scan && list && clients && username && connect && direct && save && copy;
 	}
 
 	void release() {
@@ -132,6 +133,7 @@ struct Interface {
 		height = MulDiv(pixelsHigh,96,dpi);
 		move(host,111,17,width-277,22);
 		move(scan,width-142,10,128,33);
+		move(direct,width-403,51,144,29);
 		move(copy,width-252,51,116,29);
 		move(save,width-129,51,115,29);
 		move(list,0,119,width,std::max(1,height-214));
@@ -166,8 +168,8 @@ struct Interface {
 		label(canvas,labels::host,14,9,99,44,normal,style.ink);
 		panel(canvas,103,10,width-152,43,style.surface,GetFocus()==host ? style.accent : style.edge,5);
 		const auto& state = session;
-		wstring target = state.address.empty() ? (busy() ? wstring(labels::wait) : local) : state.address + L"    " + state.get_System();
-		label(canvas,target,14,48,width-260,82,normal,style.muted);
+		wstring target = state.address.empty() ? (busy() ? wstring(labels::wait) : local) : state.address + (state.singlePort ? wstring() : L"    " + state.get_System());
+		label(canvas,target,14,48,width-410,82,normal,style.muted);
 		panel(canvas,0,88,width,119,style.bar,style.line,0);
 		int column = width/3;
 		label(canvas,labels::port,16,88,87,119,bold,style.ink);
@@ -177,7 +179,7 @@ struct Interface {
 		for (int edge : {89,column+22,2*column-6})
 			panel(canvas,edge,94,edge+1,113,style.line,style.line,0);
 		if (!state.results.empty()) {
-			int end = width*static_cast<int>(state.results.size())/static_cast<int>(std::size(services));
+			int end = width*static_cast<int>(state.results.size())/static_cast<int>(session.total());
 			panel(canvas,0,86,end,88,style.accent,style.accent,0);
 		}
 		panel(canvas,0,height-96,width,height-95,style.line,style.line,0);
@@ -193,6 +195,7 @@ struct Interface {
 		wstring message = notice;
 		if (message.empty()) message = state.error;
 		if (message.empty() && state.uncertain()) message = labels::warning;
+		if (message.empty() && state.singlePort && state.phase==Phase::complete) message = labels::singleInfo;
 		if (message.empty()) {
 			label(canvas,busy() && worker.cancelled ? labels::stopping : state.get_Status(),14,height-26,width-280,height,small,style.ink);
 			label(canvas,state.get_Summary(),width-280,height-26,width-14,height,small,style.ink,DT_RIGHT);
@@ -200,14 +203,14 @@ struct Interface {
 	}
 
 	void draw_Row(HDC canvas,UINT index,int span,int depth,bool selected) const {
-		if (index>=std::size(services)) return;
+		if (index>=session.total()) return;
 		const auto& style = colors;
 		auto fill = selected ? style.selected : style.surface;
 		panel(canvas,0,0,span+1,depth+1,fill,fill,0);
 		int column = width/3;
 		bool complete = index<session.results.size();
 		bool current = busy() && index==session.results.size();
-		const auto& service = services[index];
+		const auto& service = session.service_At(index);
 		label(canvas,std::to_wstring(service.port),16,0,86,depth,normal,style.ink);
 		label(canvas,service.name,101,0,column+20,depth,normal,style.ink);
 		if (complete) {

@@ -95,10 +95,10 @@ bool uses_User(Client client) {
 	return client == Client::ssh || client == Client::telnet || client == Client::winbox;
 }
 
-// Только числовой адрес из завершённой проверки. Пароли в процесс не передаются.
-bool launch_Client(HWND window, Client client, const wstring& address, const wstring& user) {
-	IN_ADDR parsed{};
-	if (InetPtonW(AF_INET, address.c_str(), &parsed) != 1 || !valid_User(user)) return false;
+// Адрес и имя проверяются до запуска. Пароль получает только клиент или Windows.
+bool launch_Client(HWND window, Client client, const wstring& address, const wstring& user, int port=0) {
+	if (!valid_Host(address) || !valid_User(user) || port<0 || port>65535) return false;
+	wstring suffix = port ? L":" + std::to_wstring(port) : L"";
 	wchar_t systemPath[MAX_PATH]{};
 	if (!GetSystemDirectoryW(systemPath, MAX_PATH)) return false;
 	files::path systemDir(systemPath);
@@ -106,24 +106,27 @@ bool launch_Client(HWND window, Client client, const wstring& address, const wst
 	switch (client) {
 		case Client::web: case Client::secureWeb: case Client::smb:
 			target = client == Client::smb ? L"\\\\" + address + L"\\" :
-				(client == Client::web ? L"http://" : L"https://") + address;
+				(client == Client::web ? L"http://" : L"https://") + address + suffix + L"/";
 			arguments.clear();
 			break;
 		case Client::ftp: target = systemDir / L"ftp.exe"; break;
 		case Client::telnet:
 			target = systemDir / L"telnet.exe";
 			if (!user.empty()) arguments = L"-l " + user + L" " + address;
+			if (port) arguments += L" " + std::to_wstring(port);
 			break;
 		case Client::ssh:
 			target = systemDir / L"OpenSSH" / L"ssh.exe";
 			if (!user.empty()) arguments = user + L"@" + address;
+			if (port) arguments = L"-p " + std::to_wstring(port) + L" " + arguments;
 			break;
 		case Client::rdp:
 			target = systemDir / L"mstsc.exe";
-			arguments = L"/v:" + address;
+			arguments = L"/v:" + address + suffix;
 			break;
 		case Client::winbox:
 			target = directory / L"winbox64.exe";
+			arguments += suffix;
 			if (!user.empty()) arguments += L" " + user;
 			break;
 		case Client::vnc: {

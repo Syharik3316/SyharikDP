@@ -12,6 +12,8 @@
 #include "desktop.h"
 #include "view.h"
 
+#include "dialogs.h"
+
 Interface app;
 
 Client selected_Client() {
@@ -58,7 +60,7 @@ void refresh_Clients() {
 	update_Controls();
 }
 
-void toggle_Check() {
+void toggle_Check(int singlePort=0) {
 	if (app.busy()) {
 		app.worker.cancelled = true;
 		debug_Event(L"Отмена проверки\n");
@@ -75,6 +77,7 @@ void toggle_Check() {
 	app.notice.clear();
 	app.session = Session{};
 	app.session.host = host;
+	app.session.singlePort = singlePort;
 	app.session.phase = Phase::running;
 	app.worker.cancelled = false;
 	app.worker.publish(app.session);
@@ -121,6 +124,24 @@ void handle_Action(int id,int event) {
 		else app.preferences.mode = id;
 		if (!app.preferences.save()) app.notice = labels::settingsError;
 		app.apply_Theme();
+		return;
+	}
+	if (id==IDM_DIRECT) {
+		DirectRequest request{read_Text(app.host),0,app.busy()};
+		auto action = DialogBoxParamW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(IDD_DIRECT),app.window,
+			direct_Dialog,reinterpret_cast<LPARAM>(&request));
+		if (action==IDC_SINGLE && !app.busy()) {
+			SetWindowTextW(app.host,request.address.c_str());
+			toggle_Check(request.port);
+		}
+		return;
+	}
+	if (id==IDM_LOCAL) {
+		DialogBoxW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(IDD_LOCAL),app.window,local_Dialog);
+		return;
+	}
+	if (id==IDM_EXPLAIN) {
+		MessageBoxW(app.window,labels::explanation,labels::title,MB_ICONINFORMATION);
 		return;
 	}
 	if (id==IDM_EXIT) {
@@ -270,13 +291,21 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR,int show) {
 					toggle_Check();
 					continue;
 				}
-				if (message.wParam==VK_RETURN && (message.hwnd==app.scan || message.hwnd==app.copy ||
+				if (message.wParam==VK_RETURN && (message.hwnd==app.direct || message.hwnd==app.scan || message.hwnd==app.copy ||
 					message.hwnd==app.save || message.hwnd==app.connect)) {
 					SendMessageW(message.hwnd,BM_CLICK,0,0);
 					continue;
 				}
 				if (message.wParam==VK_ESCAPE && app.busy()) {
 					toggle_Check();
+					continue;
+				}
+				if (message.wParam==VK_F2) {
+					handle_Action(IDM_EXPLAIN,0);
+					continue;
+				}
+				if ((message.wParam=='N' || message.wParam=='L') && (GetKeyState(VK_CONTROL)&0x8000)) {
+					handle_Action(message.wParam=='N' ? IDM_DIRECT : IDM_LOCAL,0);
 					continue;
 				}
 				if (message.wParam==VK_F1) {

@@ -14,3 +14,15 @@
 #define IDM_DARK 203
 #define IDM_COMPACT 204
 #define IDM_EXIT 205
+#define IDM_DIRECT 210
+#define IDM_LOCAL 211
+#define IDM_EXPLAIN 212
+#define IDD_DIRECT 301
+#define IDD_LOCAL 302
+#define IDC_PROTOCOL 310
+#define IDC_PORT 311
+#define IDC_SINGLE 312
+#define IDC_HELP_TEXT 313
+#define IDC_FILTER 314
+#define IDC_OUTPUT 315
+#define IDC_PRESET 316

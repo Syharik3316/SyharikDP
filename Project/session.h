@@ -53,6 +53,15 @@ struct Session {
 	wstring host, address, system, error;
 	int ttl = 0;
 	std::vector<Result> results;
+	int singlePort = 0;
+
+	size_t total() const { return singlePort ? 1 : std::size(services); }
+
+	Service service_At(size_t index) const {
+		if (!singlePort) return services[index];
+		for (auto service : services) if (service.port==singlePort) return service;
+		return {singlePort,labels::tcpOnly};
+	}
 
 	// Одинаковый ответ на весь набор не доказывает доступность каждой службы.
 	bool uncertain() const {
@@ -77,8 +86,8 @@ struct Session {
 	}
 
 	wstring get_Summary() const {
-		return labels::checked + std::to_wstring(results.size()) + L" / " + std::to_wstring(std::size(services))
-			+ L"      " + labels::opened + (uncertain() ? L"?" : std::to_wstring(count_Open()));
+		return labels::checked + std::to_wstring(results.size()) + L" / " + std::to_wstring(total())
+			+ L"      " + (uncertain() ? labels::tcpCount + std::to_wstring(results.size()) : labels::opened + std::to_wstring(count_Open()));
 	}
 
 	wstring get_System() const {
@@ -89,7 +98,8 @@ struct Session {
 	wstring get_Report() const {
 		wstring report = wstring(labels::title) + L"  |  " + get_Status() + L"\r\n" + host + L"  " + address
 			+ L"\r\n" + get_System() + L"\r\n" + get_Summary() + L"\r\n";
-		if (uncertain()) report += wstring(labels::warning) + L"\r\n";
+		if (uncertain()) report += wstring(labels::explanation) + L"\r\n";
+		if (singlePort) report += wstring(labels::singleInfo) + L"\r\n";
 		if (!error.empty()) report += error + L"\r\n";
 		report += wstring(L"\r\n") + labels::port + L"\t" + labels::service + L"\t" + labels::status + L"\t" + labels::reason + L"\r\n";
 		for (const auto& row : results) {

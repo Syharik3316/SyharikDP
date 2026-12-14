@@ -31,13 +31,14 @@ void run_Check(Worker& worker, Session session) {
 				session.error = labels::unresolved;
 			} else if (!worker.cancelled) {
 				session.address.assign(numeric, numeric + strlen(numeric));
-				session.ttl = read_Ttl(address);
+				if (!session.singlePort) session.ttl = read_Ttl(address);
 				if (session.ttl > 0) {
 					session.system = session.ttl <= 64 ? labels::unixLike :
 						(session.ttl <= 128 ? labels::windows : labels::router);
 				}
 				worker.publish(session);
-				for (const auto& service : services) {
+				for (size_t index=0; index<session.total(); ++index) {
+					const auto service = session.service_At(index);
 					if (worker.cancelled) break;
 					auto outcome = scan_Port(numeric, service.port);
 					if (worker.cancelled) break;

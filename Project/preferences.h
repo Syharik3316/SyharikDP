@@ -52,6 +52,9 @@ struct Preferences {
 	void install_Menu(HWND window) const {
 		HMENU menu = CreateMenu();
 		HMENU file = CreatePopupMenu(), settings = CreatePopupMenu(), themes = CreatePopupMenu(), help = CreatePopupMenu();
+		AppendMenuW(file,MF_STRING,IDM_DIRECT,labels::directMenu);
+		AppendMenuW(file,MF_STRING,IDM_LOCAL,labels::localMenu);
+		AppendMenuW(file,MF_SEPARATOR,0,nullptr);
 		AppendMenuW(file,MF_STRING,IDC_SAVE,labels::saveMenu);
 		AppendMenuW(file,MF_STRING,IDC_COPY,labels::copyMenu);
 		AppendMenuW(file,MF_SEPARATOR,0,nullptr);
@@ -61,6 +64,7 @@ struct Preferences {
 		AppendMenuW(themes,MF_STRING,IDM_DARK,labels::dark);
 		AppendMenuW(settings,MF_POPUP,reinterpret_cast<UINT_PTR>(themes),labels::themeMenu);
 		AppendMenuW(settings,MF_STRING,IDM_COMPACT,labels::compact);
+		AppendMenuW(help,MF_STRING,IDM_EXPLAIN,labels::explainMenu);
 		AppendMenuW(help,MF_STRING,IDC_INFO_BUTTON,labels::aboutMenu);
 		AppendMenuW(menu,MF_POPUP,reinterpret_cast<UINT_PTR>(file),labels::fileMenu);
 		AppendMenuW(menu,MF_POPUP,reinterpret_cast<UINT_PTR>(settings),labels::settingsMenu);
